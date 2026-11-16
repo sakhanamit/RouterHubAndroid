@@ -56,7 +56,7 @@ fun SpeedTestScreen(
     val displaySpeed = when (result.phase) {
         SpeedTestPhase.DOWNLOAD -> result.currentDownloadMbps
         SpeedTestPhase.UPLOAD -> result.currentUploadMbps
-        SpeedTestPhase.COMPLETE -> result.peakDownloadMbps
+        SpeedTestPhase.COMPLETE -> if (result.avgDownloadMbps > 0.1f) result.avgDownloadMbps else result.peakDownloadMbps
         else -> 0f
     }
 
@@ -263,7 +263,7 @@ fun SpeedTestScreen(
                                     SpeedTestPhase.PING -> "PINGING"
                                     SpeedTestPhase.DOWNLOAD -> "DOWNLOAD"
                                     SpeedTestPhase.UPLOAD -> "UPLOAD"
-                                    SpeedTestPhase.COMPLETE -> "DOWNLOAD PEAK"
+                                    SpeedTestPhase.COMPLETE -> "SUSTAINED SPEED"
                                     else -> "SPEED"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
@@ -415,8 +415,14 @@ fun SpeedTestScreen(
 
                     Spacer(Modifier.height(10.dp))
 
+                    val dlHeadline = if (result.phase == SpeedTestPhase.COMPLETE) {
+                        if (result.avgDownloadMbps > 0.1f) result.avgDownloadMbps else result.peakDownloadMbps
+                    } else {
+                        if (result.currentDownloadMbps > 0.1f) result.currentDownloadMbps else result.peakDownloadMbps
+                    }
+
                     Text(
-                        text = String.format(Locale.US, "%.1f", if (result.peakDownloadMbps.isFinite()) result.peakDownloadMbps else 0f),
+                        text = String.format(Locale.US, "%.1f", if (dlHeadline.isFinite()) dlHeadline else 0f),
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
                             fontFamily = FontFamily.Monospace
@@ -425,10 +431,20 @@ fun SpeedTestScreen(
                     )
 
                     Text(
-                        text = "Mbps (Peak)",
+                        text = if (result.phase == SpeedTestPhase.COMPLETE) "Mbps (Sustained)" else "Mbps (Live)",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    if (result.peakDownloadMbps > 0.1f) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = String.format(Locale.US, "Peak: %.1f Mbps", result.peakDownloadMbps),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF10B981),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
 
                     Spacer(Modifier.height(6.dp))
 
@@ -481,8 +497,14 @@ fun SpeedTestScreen(
 
                     Spacer(Modifier.height(10.dp))
 
+                    val ulHeadline = if (result.phase == SpeedTestPhase.COMPLETE) {
+                        if (result.avgUploadMbps > 0.1f) result.avgUploadMbps else result.peakUploadMbps
+                    } else {
+                        if (result.currentUploadMbps > 0.1f) result.currentUploadMbps else result.peakUploadMbps
+                    }
+
                     Text(
-                        text = String.format(Locale.US, "%.1f", if (result.peakUploadMbps.isFinite()) result.peakUploadMbps else 0f),
+                        text = String.format(Locale.US, "%.1f", if (ulHeadline.isFinite()) ulHeadline else 0f),
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
                             fontFamily = FontFamily.Monospace
@@ -491,10 +513,20 @@ fun SpeedTestScreen(
                     )
 
                     Text(
-                        text = "Mbps (Peak)",
+                        text = if (result.phase == SpeedTestPhase.COMPLETE) "Mbps (Sustained)" else "Mbps (Live)",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    if (result.peakUploadMbps > 0.1f) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = String.format(Locale.US, "Peak: %.1f Mbps", result.peakUploadMbps),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF06B6D4),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
 
                     Spacer(Modifier.height(6.dp))
 

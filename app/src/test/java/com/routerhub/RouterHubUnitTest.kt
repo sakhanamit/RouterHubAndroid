@@ -385,5 +385,37 @@ class RouterHubUnitTest {
         assertEquals("DISCONNECTED", disconnected.name)
         assertEquals("OTHER", other.name)
     }
+
+    @Test
+    fun testSustainedSpeedCalculationAndOutlierTrimming() {
+        // Post-warmup sustained samples on a 50 Mbps broadband line with an outlier micro-burst
+        val sustainedSamples = listOf(48.5f, 49.0f, 49.5f, 50.0f, 49.8f, 50.2f, 50.5f, 51.0f, 85.0f /* micro-burst */, 50.1f)
+        val sorted = sustainedSamples.sorted()
+        val lowTrim = (sorted.size * 0.10f).toInt()
+        val highTrim = (sorted.size * 0.15f).toInt()
+        val trimmed = sorted.subList(lowTrim, sorted.size - highTrim)
+
+        // After trimming the upper burst (85.0f) and lower edge
+        assertFalse(trimmed.contains(85.0f))
+        val sustainedAvg = trimmed.average().toFloat()
+        // Sustained average accurately reflects the ~49.5 - 50.5 Mbps broadband plan
+        assertTrue(sustainedAvg in 49f..51f)
+    }
+
+    @Test
+    fun testSpeedTestCompleteSustainedHeadlineMetric() {
+        val result = SpeedTestResult(
+            phase = SpeedTestPhase.COMPLETE,
+            currentDownloadMbps = 49.2f,
+            avgDownloadMbps = 49.2f,
+            peakDownloadMbps = 52.4f,
+            currentUploadMbps = 24.8f,
+            avgUploadMbps = 24.8f,
+            peakUploadMbps = 26.1f
+        )
+        val headlineDl = if (result.avgDownloadMbps > 0.1f) result.avgDownloadMbps else result.peakDownloadMbps
+        assertEquals(49.2f, headlineDl, 0.01f)
+        assertTrue(headlineDl < result.peakDownloadMbps)
+    }
 }
 

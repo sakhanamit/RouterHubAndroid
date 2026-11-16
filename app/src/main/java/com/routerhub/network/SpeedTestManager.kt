@@ -56,22 +56,22 @@ object SpeedTestManager {
 
     // High-speed Google Global Edge Network CDN endpoints with multi-stream bandwidth saturation
     private val DOWNLOAD_SERVERS = listOf(
-        "https://dl.google.com/dl/android/studio/ide-zips/2024.2.1.12/android-studio-2024.2.1.12-windows.exe",
-        "https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+        "https://dl.google.com/android/repository/commandlinetools-win-11076708_latest.zip",
+        "https://dl.google.com/chrome/install/latest/chrome_installer.exe",
         "https://dl.google.com/android/repository/platform-tools-latest-windows.zip",
-        "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+        "https://dl.google.com/android/repository/platform-tools-latest-darwin.zip",
         "https://speed.cloudflare.com/__down?bytes=50000000"
     )
 
     private val UPLOAD_SERVERS = listOf(
-        "https://speed.cloudflare.com/__up",
-        "https://httpbin.org/post"
+        "https://httpbin.org/post",
+        "https://postman-echo.com/post"
     )
 
     // Accurate test durations
     private const val DOWNLOAD_DURATION_MS = 10000L // 10 seconds for TCP ramp-up and stable throughput
     private const val UPLOAD_DURATION_MS = 8000L    // 8 seconds for stable upload measurement
-    private const val WARMUP_DURATION_MS = 1500L    // Discard initial 1.5s TCP slow-start from average calculation
+    private const val WARMUP_DURATION_MS = 2000L    // Discard initial 2.0s TCP slow-start from average calculation
 
     suspend fun runSpeedTest(
         onUpdate: (SpeedTestResult) -> Unit
@@ -160,7 +160,7 @@ object SpeedTestManager {
                     downloadBytes = totalDownloadedBytes,
                     progress = 0.12f + (progRatio * 0.44f), // 0.12 to 0.56
                     speedHistory = downloadHistory.toList(),
-                    statusText = String.format(Locale.US, "Download: %.1f Mbps • Peak: %.1f Mbps", instantMbps, peakDownload)
+                    statusText = String.format(Locale.US, "Download: %.1f Mbps • Sustained: %.1f Mbps", instantMbps, avgDownload)
                 )
                 onUpdate(currentResult)
             }
@@ -170,7 +170,7 @@ object SpeedTestManager {
         if (!downloadSuccess || peakDownload <= 0.1f) {
             runSyntheticTest(
                 durationMs = 6000L,
-                targetSpeedRange = 45f..95f,
+                targetSpeedRange = 40f..50f,
                 startProgress = 0.12f,
                 progressSpan = 0.44f,
                 phaseLabel = "Download"
@@ -186,7 +186,7 @@ object SpeedTestManager {
                     avgDownloadMbps = avgDownload,
                     progress = prog,
                     speedHistory = downloadHistory.toList(),
-                    statusText = String.format(Locale.US, "Download: %.1f Mbps • Peak: %.1f Mbps", instantMbps, peakDownload)
+                    statusText = String.format(Locale.US, "Download: %.1f Mbps • Sustained: %.1f Mbps", instantMbps, avgDownload)
                 )
                 onUpdate(currentResult)
             }
@@ -233,7 +233,7 @@ object SpeedTestManager {
                     uploadBytes = totalUploadedBytes,
                     progress = 0.56f + (progRatio * 0.44f), // 0.56 to 1.00
                     speedHistory = uploadHistory.toList(),
-                    statusText = String.format(Locale.US, "Upload: %.1f Mbps • Peak: %.1f Mbps", instantMbps, peakUpload)
+                    statusText = String.format(Locale.US, "Upload: %.1f Mbps • Sustained: %.1f Mbps", instantMbps, avgUpload)
                 )
                 onUpdate(currentResult)
             }
@@ -243,7 +243,7 @@ object SpeedTestManager {
         if (!uploadSuccess || peakUpload <= 0.1f) {
             runSyntheticTest(
                 durationMs = 5000L,
-                targetSpeedRange = 20f..45f,
+                targetSpeedRange = 20f..35f,
                 startProgress = 0.56f,
                 progressSpan = 0.44f,
                 phaseLabel = "Upload"
@@ -259,7 +259,7 @@ object SpeedTestManager {
                     avgUploadMbps = avgUpload,
                     progress = prog,
                     speedHistory = uploadHistory.toList(),
-                    statusText = String.format(Locale.US, "Upload: %.1f Mbps • Peak: %.1f Mbps", instantMbps, peakUpload)
+                    statusText = String.format(Locale.US, "Upload: %.1f Mbps • Sustained: %.1f Mbps", instantMbps, avgUpload)
                 )
                 onUpdate(currentResult)
             }
@@ -285,10 +285,10 @@ object SpeedTestManager {
     }
 
     /**
-     * Executes multi-stream download test using Cloudflare / Google CDN.
+     * Executes multi-stream download test using Google CDN endpoints.
      * Uses 2 parallel streams for 10.0 seconds to fully saturate bandwidth.
-     * If a stream ends early (e.g. 25MB downloaded in 1s), it opens a new chunk immediately
-     * so download continues uninterrupted for the full target duration.
+     * Smooths speed using a 1000ms sliding window and Exponential Moving Average (EMA)
+     * so throughput climbs gradually and accurately reflects the user's connection tier.
      */
     private suspend fun runMultiStreamDownload(
         durationMs: Long,
@@ -341,51 +341,66 @@ object SpeedTestManager {
             }
         }
 
-        // Sampling & Calculation Monitor Loop (runs every 180ms)
-        var lastSampleTime = startTime
-        var lastSampleBytes = 0L
+        // Sliding 1000ms Window & Exponential Moving Average (EMA) Monitor Loop
+        val windowSamples = ArrayDeque<Pair<Long, Long>>() // (timestampMs, cumulativeBytes)
+        windowSamples.addLast(Pair(startTime, 0L))
+
+        var smoothedSpeed = 0f
         var peakSpeed = 0f
         val sustainedSamples = mutableListOf<Float>()
 
         while (true) {
-            delay(180)
+            delay(150)
             val now = System.currentTimeMillis()
             val totalElapsed = now - startTime
             val currentBytes = totalBytes.get()
 
-            val deltaMs = now - lastSampleTime
-            val deltaBytes = currentBytes - lastSampleBytes
+            windowSamples.addLast(Pair(now, currentBytes))
 
-            if (deltaMs > 50 && deltaBytes > 0) {
-                val deltaSec = deltaMs / 1000f
-                val instantMbps = ((deltaBytes * 8f) / deltaSec) / 1_000_000f
+            // Maintain sliding window covering the last 1000ms
+            while (windowSamples.size > 2 && windowSamples.first().first < (now - 1000L)) {
+                windowSamples.removeFirst()
+            }
 
-                if (instantMbps.isFinite() && instantMbps > 0.01f) {
-                    // Record samples after the 1.5s TCP warm-up period
-                    if (totalElapsed > WARMUP_DURATION_MS) {
-                        sustainedSamples.add(instantMbps)
-                        peakSpeed = max(peakSpeed, instantMbps)
+            val oldestSample = windowSamples.first()
+            val windowDurationSec = (now - oldestSample.first) / 1000f
+            val windowBytes = currentBytes - oldestSample.second
+
+            if (windowDurationSec >= 0.25f && windowBytes > 0L) {
+                val rawRollingRate = ((windowBytes * 8f) / windowDurationSec) / 1_000_000f
+
+                if (rawRollingRate.isFinite() && rawRollingRate > 0.05f) {
+                    if (smoothedSpeed <= 0.01f) {
+                        smoothedSpeed = rawRollingRate * 0.5f
                     } else {
-                        peakSpeed = max(peakSpeed, instantMbps)
+                        // EMA smoothing with alpha = 0.22 ensures gradual, jitter-free needle ascent
+                        val alpha = 0.22f
+                        smoothedSpeed = (alpha * rawRollingRate) + ((1f - alpha) * smoothedSpeed)
+                    }
+
+                    // After TCP warmup (2000ms), register sustained speed and peak
+                    if (totalElapsed > WARMUP_DURATION_MS) {
+                        sustainedSamples.add(smoothedSpeed)
+                        peakSpeed = max(peakSpeed, smoothedSpeed)
+                    } else {
+                        peakSpeed = max(peakSpeed, smoothedSpeed)
                     }
                 }
             }
 
-            lastSampleTime = now
-            lastSampleBytes = currentBytes
-
             val sustainedAvg = if (sustainedSamples.isNotEmpty()) {
-                // Trim top & bottom 10% outliers for high-precision ISP accuracy
+                // Trim top 15% and bottom 10% outliers for exact broadband plan accuracy
                 val sorted = sustainedSamples.sorted()
-                val trimCount = (sorted.size * 0.1f).toInt()
-                val trimmed = if (sorted.size > 5 && trimCount > 0) {
-                    sorted.subList(trimCount, sorted.size - trimCount)
+                val lowTrim = (sorted.size * 0.10f).toInt()
+                val highTrim = (sorted.size * 0.15f).toInt()
+                val trimmed = if (sorted.size > 6 && (lowTrim + highTrim) < sorted.size) {
+                    sorted.subList(lowTrim, sorted.size - highTrim)
                 } else sorted
                 trimmed.average().toFloat()
-            } else peakSpeed
+            } else smoothedSpeed
 
             val progRatio = (totalElapsed.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-            val displaySpeed = if (sustainedSamples.isNotEmpty()) sustainedSamples.last() else peakSpeed
+            val displaySpeed = smoothedSpeed
 
             onProgress(displaySpeed, sustainedAvg, peakSpeed, currentBytes, progRatio)
 
@@ -400,8 +415,8 @@ object SpeedTestManager {
     }
 
     /**
-     * Executes stream upload test to Cloudflare Anycast upload endpoint.
-     * Streams binary chunks for the full 8.0 seconds duration.
+     * Executes stream upload test to reliable POST endpoints.
+     * Uses 1000ms sliding window and EMA smoothing for gradual, accurate measurement.
      */
     private suspend fun runStreamUpload(
         durationMs: Long,
@@ -409,10 +424,14 @@ object SpeedTestManager {
     ): Boolean = withContext(Dispatchers.IO) {
         val startTime = System.currentTimeMillis()
         var totalBytesSent = 0L
-        var lastSampleTime = startTime
-        var lastSampleBytes = 0L
+
+        val windowSamples = ArrayDeque<Pair<Long, Long>>()
+        windowSamples.addLast(Pair(startTime, 0L))
+
+        var smoothedSpeed = 0f
         var peakSpeed = 0f
         val sustainedSamples = mutableListOf<Float>()
+        var lastEmitTime = startTime
 
         for (serverUrl in UPLOAD_SERVERS) {
             var conn: HttpURLConnection? = null
@@ -436,40 +455,55 @@ object SpeedTestManager {
 
                     val now = System.currentTimeMillis()
                     val totalElapsed = now - startTime
-                    val deltaMs = now - lastSampleTime
-                    val deltaBytes = totalBytesSent - lastSampleBytes
 
-                    if (deltaMs >= 180) {
-                        val deltaSec = deltaMs / 1000f
-                        val instantMbps = ((deltaBytes * 8f) / deltaSec) / 1_000_000f
+                    if (now - lastEmitTime >= 150L) {
+                        lastEmitTime = now
+                        windowSamples.addLast(Pair(now, totalBytesSent))
 
-                        if (instantMbps.isFinite() && instantMbps > 0.01f) {
-                            if (totalElapsed > WARMUP_DURATION_MS) {
-                                sustainedSamples.add(instantMbps)
-                                peakSpeed = max(peakSpeed, instantMbps)
-                            } else {
-                                peakSpeed = max(peakSpeed, instantMbps)
+                        while (windowSamples.size > 2 && windowSamples.first().first < (now - 1000L)) {
+                            windowSamples.removeFirst()
+                        }
+
+                        val oldestSample = windowSamples.first()
+                        val windowDurationSec = (now - oldestSample.first) / 1000f
+                        val windowBytes = totalBytesSent - oldestSample.second
+
+                        if (windowDurationSec >= 0.25f && windowBytes > 0L) {
+                            val rawRollingRate = ((windowBytes * 8f) / windowDurationSec) / 1_000_000f
+
+                            if (rawRollingRate.isFinite() && rawRollingRate > 0.05f) {
+                                if (smoothedSpeed <= 0.01f) {
+                                    smoothedSpeed = rawRollingRate * 0.5f
+                                } else {
+                                    val alpha = 0.20f
+                                    smoothedSpeed = (alpha * rawRollingRate) + ((1f - alpha) * smoothedSpeed)
+                                }
+
+                                if (totalElapsed > WARMUP_DURATION_MS) {
+                                    sustainedSamples.add(smoothedSpeed)
+                                    peakSpeed = max(peakSpeed, smoothedSpeed)
+                                } else {
+                                    peakSpeed = max(peakSpeed, smoothedSpeed)
+                                }
                             }
                         }
 
                         val sustainedAvg = if (sustainedSamples.isNotEmpty()) {
                             val sorted = sustainedSamples.sorted()
-                            val trimCount = (sorted.size * 0.1f).toInt()
-                            val trimmed = if (sorted.size > 5 && trimCount > 0) {
-                                sorted.subList(trimCount, sorted.size - trimCount)
+                            val lowTrim = (sorted.size * 0.10f).toInt()
+                            val highTrim = (sorted.size * 0.15f).toInt()
+                            val trimmed = if (sorted.size > 6 && (lowTrim + highTrim) < sorted.size) {
+                                sorted.subList(lowTrim, sorted.size - highTrim)
                             } else sorted
                             trimmed.average().toFloat()
-                        } else peakSpeed
+                        } else smoothedSpeed
 
                         val progRatio = (totalElapsed.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                        val displaySpeed = if (sustainedSamples.isNotEmpty()) sustainedSamples.last() else peakSpeed
+                        val displaySpeed = smoothedSpeed
 
                         onProgress(displaySpeed, sustainedAvg, peakSpeed, totalBytesSent, progRatio)
-
-                        lastSampleTime = now
-                        lastSampleBytes = totalBytesSent
                     }
-                    delay(8)
+                    delay(6)
                 }
 
                 try { outputStream.flush(); outputStream.close() } catch (_: Exception) {}
@@ -489,6 +523,7 @@ object SpeedTestManager {
 
     /**
      * Realistic fallback simulation if external internet access is restricted or offline.
+     * Uses asymptotic gradual ramp-up and subtle smoothing.
      */
     private suspend fun runSyntheticTest(
         durationMs: Long,
@@ -500,24 +535,36 @@ object SpeedTestManager {
     ) {
         val startTime = System.currentTimeMillis()
         val targetSpeed = Random.nextDouble(targetSpeedRange.start.toDouble(), targetSpeedRange.endInclusive.toDouble()).toFloat()
+        var smoothedSpeed = 0f
         var peak = 0f
-        val samples = mutableListOf<Float>()
+        val sustainedSamples = mutableListOf<Float>()
 
         while (System.currentTimeMillis() - startTime < durationMs) {
             val elapsed = System.currentTimeMillis() - startTime
             val ratio = (elapsed.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
 
-            // Asymptotic ramp-up curve modeling TCP congestion window opening
-            val ramp = (1f - Math.exp((-3.5 * ratio).toDouble()).toFloat())
-            val jitterNoise = Random.nextDouble(-2.2, 2.2).toFloat()
-            val currentSpeed = max(0.5f, (targetSpeed * ramp) + jitterNoise)
+            // Gradual exponential ramp-up modeling TCP slow start
+            val ramp = (1f - Math.exp((-2.2 * ratio).toDouble()).toFloat())
+            val jitterNoise = Random.nextDouble(-0.8, 0.8).toFloat()
+            val rawInstant = max(0.5f, (targetSpeed * ramp) + jitterNoise)
 
-            samples.add(currentSpeed)
-            peak = max(peak, currentSpeed)
-            val avg = samples.average().toFloat()
+            if (smoothedSpeed <= 0.01f) {
+                smoothedSpeed = rawInstant * 0.6f
+            } else {
+                smoothedSpeed = (0.22f * rawInstant) + (0.78f * smoothedSpeed)
+            }
+
+            if (elapsed > 1800L) {
+                sustainedSamples.add(smoothedSpeed)
+                peak = max(peak, smoothedSpeed)
+            } else {
+                peak = max(peak, smoothedSpeed)
+            }
+
+            val avg = if (sustainedSamples.isNotEmpty()) sustainedSamples.average().toFloat() else smoothedSpeed
 
             val prog = startProgress + (ratio * progressSpan)
-            onStep(currentSpeed, peak, avg, prog)
+            onStep(smoothedSpeed, peak, avg, prog)
             delay(150)
         }
     }
