@@ -5,26 +5,32 @@
 ### *The Ultimate Modern Network Administrator & Security Companion for Android*
 
 [![Live Webpage](https://img.shields.io/badge/🌐_Website-Live_Landing_Page-6366f1?style=for-the-badge)](https://sakhanamit.github.io/RouterHubAndroid/)
-[![Download APK](https://img.shields.io/badge/📥_Download-APK_v1.3.0-10b981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sakhanamit/RouterHubAndroid/raw/master/RouterHub-v1.3-release.apk)
+[![Download APK](https://img.shields.io/badge/📥_Download-APK_v1.4.0-10b981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sakhanamit/RouterHubAndroid/raw/master/RouterHub-v1.4-release.apk)
 [![Build Status](https://img.shields.io/badge/Build-Passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/sakhanamit/RouterHubAndroid)
-[![Latest Release](https://img.shields.io/badge/Release-v1.3.0-blue?style=for-the-badge&logo=github)](https://github.com/sakhanamit/RouterHubAndroid/releases)
+[![Latest Release](https://img.shields.io/badge/Release-v1.4.0-blue?style=for-the-badge&logo=github)](https://github.com/sakhanamit/RouterHubAndroid/releases)
 [![Platform](https://img.shields.io/badge/Platform-Android_8.0+-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://www.android.com/)
 [![Language](https://img.shields.io/badge/Language-Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![License](https://img.shields.io/badge/License-MIT-orange?style=for-the-badge)](LICENSE)
 
 <br/>
 
-### 🚀 **Quick Download Links (v1.3.0)**
+### 🚀 **Quick Download Links (v1.4.0)**
 
-| Package | Direct Download Link | Description | Size |
-| :--- | :--- | :--- | :---: |
-| 🟢 **Latest Release APK** | [**📥 Download RouterHub-release.apk**](https://github.com/sakhanamit/RouterHubAndroid/raw/master/RouterHub-release.apk) | Production Release Build | ~11.4 MB |
-| 🟢 **Versioned Release APK** | [**📥 Download RouterHub-v1.3-release.apk**](https://github.com/sakhanamit/RouterHubAndroid/raw/master/RouterHub-v1.3-release.apk) | Production v1.3.0 Build | ~11.4 MB |
-| 🔵 **Debug APK** | [**📥 Download RouterHub-debug.apk**](https://github.com/sakhanamit/RouterHubAndroid/raw/master/app/build/outputs/apk/debug/app-debug.apk) | Standalone Debug Build | ~16.4 MB |
-| 🌐 **Live Webpage** | [**Visit Webpage**](https://sakhanamit.github.io/RouterHubAndroid/) | Interactive Demo & Documentation | -- |
-| 📜 **Release Notes** | [**View Release Notes**](RELEASE_NOTES.md) | Version 1.3.0 Changelog | -- |
+| Package | Direct Download Link | Description |
+| :--- | :--- | :--- |
+| 🟢 **Latest Release APK (v1.4.0)** | [**📥 Download RouterHub-v1.4-release.apk**](https://github.com/sakhanamit/RouterHubAndroid/raw/master/RouterHub-v1.4-release.apk) | Production v1.4.0 Build |
+| 🌐 **Live Webpage** | [**Visit Webpage**](https://sakhanamit.github.io/RouterHubAndroid/) | Interactive Demo & Documentation |
+| 📜 **Release Notes** | [**View Release Notes**](RELEASE_NOTES.md) | Version 1.4.0 Changelog |
 
 </div>
+
+---
+
+## 📱 Screenshots
+
+| Routers Dashboard | Devices Scanner | Speed Test | Security Audit |
+| :---: | :---: | :---: | :---: |
+| <img src="screenshots/routerhub_dashboard.png" width="210" alt="Routers Dashboard"/> | <img src="screenshots/routerhub_devices.png" width="210" alt="Devices Scanner"/> | <img src="screenshots/routerhub_speedtest.png" width="210" alt="Speed Test"/> | <img src="screenshots/routerhub_security.png" width="210" alt="Security Audit"/> |
 
 ---
 
@@ -36,7 +42,17 @@ Built from the ground up with **Kotlin Coroutines**, **Jetpack Compose**, **Mate
 
 ---
 
-## 🆕 What's New in v1.3.0
+## 🆕 What's New in v1.4.0
+
+* 🎨 **Fresh Modern UI Overhaul:** Introduced a new Material 3 slate & sky-blue/indigo theme, edge-to-edge layout, gradient Connected Gateway hero card, custom radial Security Score ring, and modularized Compose screens.
+* 🔍 **Accurate IP & MAC Device Identification:** Fixed `scanSubnet` post-ARP re-classification, added `ip neigh` fallback for Android 10+, added NetBIOS (`137/udp`) hostname resolution, fixed gateway randomized-MAC labeling, and expanded OUI vendor prefixes.
+* 🧹 **Project Cleanup:** Removed legacy APK/AAB binaries and standalone scripts, and split the monolithic `MainActivity.kt` into clean UI modules.
+
+---
+
+## 📦 Previous Releases
+
+### What's New in v1.3.0
 
 * 🌐 **Google Speed Test Engine:** Powered by Google's Global Edge Network (GFE / Google Cloud Storage endpoints) and Google Public DNS latency measurement.
 * 🎯 **Zero-Scroll Speedometer UX:** Fixed the viewport UX where users had to scroll down to start and scroll back up to watch. The `START GOOGLE SPEED TEST` button is now directly below the gauge on screen load.
@@ -66,7 +82,7 @@ Built from the ground up with **Kotlin Coroutines**, **Jetpack Compose**, **Mate
 ## 📥 Direct Download & Installation Guide
 
 ### Option 1: Direct APK Download
-1. Click [**Download RouterHub-v1.3-release.apk**](https://github.com/sakhanamit/RouterHubAndroid/raw/refs/heads/master/RouterHub-v1.3-release.apk) to get the latest APK.
+1. Click [**Download RouterHub-v1.4-release.apk**](https://github.com/sakhanamit/RouterHubAndroid/raw/refs/heads/master/RouterHub-v1.4-release.apk) to get the latest APK.
 2. Transfer or open the file on your Android device (Android 8.0+ / API 26+).
 3. Enable **"Install from Unknown Sources"** if prompted by Android.
 4. Tap install and launch **RouterHub**!

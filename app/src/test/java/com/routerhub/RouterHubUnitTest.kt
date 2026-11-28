@@ -417,5 +417,18 @@ class RouterHubUnitTest {
         assertEquals(49.2f, headlineDl, 0.01f)
         assertTrue(headlineDl < result.peakDownloadMbps)
     }
+
+    @Test
+    fun testLookupVendorGatewayRandomizedMacAndNewOuis() {
+        // Gateway with locally-administered randomized MAC must be labeled Gateway Router
+        assertEquals("Gateway Router", NetworkScanner.lookupVendor("52:9D:DF:1B:BB:8C", isGateway = true))
+        // Non-gateway with locally-administered randomized MAC
+        assertEquals("Smartphone / PC (Private MAC)", NetworkScanner.lookupVendor("52:9D:DF:1B:BB:8C", isGateway = false))
+        // Newly added OUIs
+        assertEquals("TP-Link", NetworkScanner.lookupVendor("AC:15:A2:B1:1A:8F"))
+        assertEquals("HP Printer / Device", NetworkScanner.lookupVendor("F4:30:8B:AF:D0:8D"))
+        assertEquals("Huawei / Honor", NetworkScanner.lookupVendor("BC:C7:DA:46:A7:0E"))
+        assertEquals("Sony / PlayStation", NetworkScanner.lookupVendor("30:F9:ED:C4:55:4D"))
+    }
 }
 

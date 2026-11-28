@@ -127,7 +127,10 @@ fun RouterWebViewScreen(
                     }) {
                         Icon(Icons.Default.OpenInBrowser, contentDescription = "Open in External Browser")
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
             )
         }
     ) { padding ->

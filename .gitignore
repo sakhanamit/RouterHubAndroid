@@ -5,3 +5,7 @@
 /.idea/
 /.kotlin/
 local.properties
+
+# Build outputs
+*.apk
+*.aab

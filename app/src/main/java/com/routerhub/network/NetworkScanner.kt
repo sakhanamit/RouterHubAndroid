@@ -123,13 +123,15 @@ object NetworkScanner {
     }
 
     /**
-     * Reads /proc/net/arp to retrieve MAC addresses known to the kernel.
+     * Reads /proc/net/arp and falls back to `ip neigh` (for Android 10+ SELinux restrictions)
+     * to retrieve IP -> MAC mappings known to the kernel.
      */
     fun readArpTable(): Map<String, String> {
         val arpMap = mutableMapOf<String, String>()
         try {
             BufferedReader(FileReader("/proc/net/arp")).use { reader ->
-                var line: String? = reader.readLine() // skip header
+                reader.readLine() // skip header
+                var line: String?
                 while (reader.readLine().also { line = it } != null) {
                     val tokens = line!!.trim().split("\\s+".toRegex())
                     if (tokens.size >= 4) {
@@ -143,7 +145,34 @@ object NetworkScanner {
                 }
             }
         } catch (_: Exception) {
-            // /proc/net/arp fallback
+            // /proc/net/arp restricted on Android 10+
+        }
+
+        // Merge from `ip neigh` for Android 10+ or stale/incomplete entries not in /proc/net/arp
+        try {
+            val process = Runtime.getRuntime().exec(arrayOf("ip", "neigh", "show"))
+            BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                var line: String?
+                while (reader.readLine().also { line = it } != null) {
+                    val tokens = line!!.trim().split("\\s+".toRegex())
+                    if (tokens.isNotEmpty() && tokens[0].contains(".")) {
+                        val ip = tokens[0]
+                        val lladdrIdx = tokens.indexOf("lladdr")
+                        if (lladdrIdx != -1 && lladdrIdx + 1 < tokens.size) {
+                            val mac = tokens[lladdrIdx + 1]
+                            val state = tokens.lastOrNull() ?: ""
+                            if (mac.length == 17 && mac != "00:00:00:00:00:00" &&
+                                state != "FAILED" && state != "INCOMPLETE" && !arpMap.containsKey(ip)
+                            ) {
+                                arpMap[ip] = mac.uppercase(Locale.ROOT)
+                            }
+                        }
+                    }
+                }
+            }
+            process.destroy()
+        } catch (_: Exception) {
+            // ip neigh unavailable
         }
         return arpMap
     }
@@ -164,7 +193,7 @@ object NetworkScanner {
             "D807B6", "14EBB6", "30B5C2", "001D0F", "002127", "0023CD", "002586", "002719",
             "10FEED", "18A6F7", "1C3BF3", "3C46D8", "54E6FC", "60E327", "645601", "704F57",
             "74DA38", "7844FD", "8416F9", "98DE8A", "A0F3C1", "C46E1F", "CC3429", "E4D332",
-            "EC086B", "F4F26D", "B4B024", "5CE91E", "28285D", "6C5AB0" -> "TP-Link"
+            "EC086B", "F4F26D", "B4B024", "5CE91E", "28285D", "6C5AB0", "AC15A2" -> "TP-Link"
 
             // OnePlus, Oppo, Realme
             "948701", "98ED85", "9CFCE8", "A4EB34", "AC3E6B", "C4AD34", "CC785C", "DC85DE",
@@ -199,7 +228,7 @@ object NetworkScanner {
             // Huawei / Honor
             "001861", "001E10", "002568", "18B430", "34CE00", "44650D", "50F5DA", "546009",
             "702C1F", "A4C494", "C8377B", "D07AEC", "E0191D", "E468A3", "F4C479", "786A89",
-            "80B686", "885395", "9C28BF", "A08CF8", "B43052" -> "Huawei / Honor"
+            "80B686", "885395", "9C28BF", "A08CF8", "B43052", "BCC7DA" -> "Huawei / Honor"
 
             // Espressif (IoT Smart Home / Plugs / Bulbs)
             "240AC4", "30AEA4", "A4CF12", "B4E62D", "BCDDC2", "D8A01D", "DC4F22", "E868E7",
@@ -236,7 +265,7 @@ object NetworkScanner {
             "0001E6", "000400", "000802", "000BDB", "000E7F", "001083", "00110A", "001279",
             "001438", "001708", "0018FE", "001A4B", "001CC4", "001E0B", "00215A", "002264",
             "00237D", "002481", "0025B3", "10604B", "1458D0", "18A958", "3C4A92", "705A0F",
-            "9C8E99", "A45D36" -> "HP Printer / Device"
+            "9C8E99", "A45D36", "F4308B" -> "HP Printer / Device"
 
             // Dell
             "00065B", "000874", "001143", "00123F", "001372", "001422", "0015C5", "0016F0",
@@ -526,13 +555,14 @@ object NetworkScanner {
             }
         }
 
-        // 4. Resolve Canonical Hostname
-        val hostname = try {
+        // 4. Resolve Canonical Hostname (DNS reverse lookup + NetBIOS 137/udp fallback)
+        val dnsHost = try {
             val resolved = InetAddress.getByName(ip).canonicalHostName
             if (resolved != ip && resolved.isNotBlank()) resolved else null
         } catch (_: Exception) {
             null
         }
+        val hostname = dnsHost ?: queryNetBiosName(ip)
 
         // 5. Check HTTP HTML Title and Server Headers (Great for Routers, Printers, Cameras)
         val httpTitle = if (openPorts.contains(80) || openPorts.contains(443) || openPorts.contains(8080)) {
@@ -580,7 +610,7 @@ object NetworkScanner {
     }
 
     private fun readArpForIp(targetIp: String): String? {
-        return try {
+        try {
             BufferedReader(FileReader("/proc/net/arp")).use { reader ->
                 reader.readLine() // header
                 var line: String?
@@ -589,8 +619,65 @@ object NetworkScanner {
                     if (tokens.size >= 4 && tokens[0] == targetIp) {
                         val flags = tokens[2]
                         val mac = tokens[3]
-                        if (flags != "0x0" && mac != "00:00:00:00:00:00") {
+                        if (flags != "0x0" && mac != "00:00:00:00:00:00" && mac.length == 17) {
                             return mac.uppercase(Locale.ROOT)
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // /proc/net/arp restricted on Android 10+
+        }
+
+        return try {
+            val process = Runtime.getRuntime().exec(arrayOf("ip", "neigh", "show", targetIp))
+            var foundMac: String? = null
+            BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                var line: String?
+                while (reader.readLine().also { line = it } != null) {
+                    val tokens = line!!.trim().split("\\s+".toRegex())
+                    val lladdrIdx = tokens.indexOf("lladdr")
+                    if (lladdrIdx != -1 && lladdrIdx + 1 < tokens.size) {
+                        val mac = tokens[lladdrIdx + 1]
+                        val state = tokens.lastOrNull() ?: ""
+                        if (mac.length == 17 && mac != "00:00:00:00:00:00" &&
+                            state != "FAILED" && state != "INCOMPLETE"
+                        ) {
+                            foundMac = mac.uppercase(Locale.ROOT)
+                            break
+                        }
+                    }
+                }
+            }
+            process.destroy()
+            foundMac
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun queryNetBiosName(ip: String, timeoutMs: Int = 150): String? {
+        return try {
+            java.net.DatagramSocket().use { socket ->
+                socket.soTimeout = timeoutMs
+                val query = byteArrayOf(
+                    0x13, 0x37, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                    0x20, 0x43, 0x4b, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41,
+                    0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41,
+                    0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x00,
+                    0x00, 0x21, 0x00, 0x01
+                )
+                val address = InetAddress.getByName(ip)
+                socket.send(java.net.DatagramPacket(query, query.size, address, 137))
+                val buf = ByteArray(512)
+                val response = java.net.DatagramPacket(buf, buf.size)
+                socket.receive(response)
+                if (response.length > 57) {
+                    val numNames = buf[56].toInt() and 0xFF
+                    if (numNames > 0 && response.length >= 57 + 18) {
+                        val rawName = String(buf, 57, 15, Charsets.US_ASCII).trim()
+                        if (rawName.isNotBlank() && rawName != "__MSBROWSE__") {
+                            return rawName
                         }
                     }
                 }
@@ -607,7 +694,7 @@ object NetworkScanner {
         var conn: HttpURLConnection? = null
         return try {
             val url = URI("$scheme://$ip$portSuffix/").toURL()
-            val conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 400
                 readTimeout = 400
                 instanceFollowRedirects = true
@@ -731,9 +818,18 @@ object NetworkScanner {
 
             for ((ip, device) in results) {
                 scannedCount++
+                val arpMac = updatedArp[ip]
                 val finalDevice = if (device != null) {
-                    val resolvedMac = if (device.mac == null && updatedArp.containsKey(ip)) updatedArp[ip] else device.mac
-                    val resolvedVendor = if (resolvedMac != null) lookupVendor(resolvedMac) else device.vendor
+                    val resolvedMac = device.mac ?: arpMac
+                    val resolvedVendor = if (resolvedMac != null) lookupVendor(resolvedMac, device.isGateway) else (device.vendor ?: "Unknown")
+                    val resolvedType = classifyDevice(
+                        isGateway = device.isGateway,
+                        isThisDevice = device.isThisDevice,
+                        openPorts = device.openPorts,
+                        vendor = resolvedVendor,
+                        httpTitle = device.httpTitle,
+                        hostname = device.hostname
+                    )
                     val (brand, model) = extractBrandAndModel(
                         vendor = resolvedVendor,
                         mac = resolvedMac,
@@ -746,9 +842,13 @@ object NetworkScanner {
                     device.copy(
                         mac = resolvedMac,
                         vendor = resolvedVendor,
+                        deviceType = resolvedType,
                         brand = brand,
                         model = model
                     )
+                } else if (arpMac != null) {
+                    // Host answered ARP during the batch's probe even if ICMP/80/443 were closed
+                    scanHost(ip, gatewayIp, ownIp, updatedArp)
                 } else null
 
                 if (finalDevice != null) {

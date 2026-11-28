@@ -1,5 +1,31 @@
 # 🚀 RouterHub Release Notes & Changelog
 
+## 🆕 What's New in v1.4.0 (Build 5)
+
+### 🎨 1. Fresh Modern UI Overhaul & Modular Architecture
+* **New Material 3 Theme (`RouterHubTheme`):** Introduced a crisp slate, electric sky-blue, and indigo color system with deep midnight-slate dark mode (`#090E1A`) and edge-to-edge rendering.
+* **Redesigned Routers Dashboard:** Added a gradient **Connected Gateway** hero card with a live status pill, quick **Open Admin Portal** CTA, and **Save** action.
+* **Refreshed Devices & Security Tabs:** Added clean latency pills, protocol chips, and a custom Canvas radial **Security Score** arc ring.
+* **Modularized Codebase:** Split the monolithic `MainActivity.kt` into dedicated UI modules (`Theme.kt`, `RoutersScreen.kt`, `ScannerScreen.kt`, `SecurityScreen.kt`, `OnboardingAndDialogs.kt`).
+
+### 🔍 2. Fixed IP & MAC Device Identification
+* **Post-ARP Re-Classification:** Fixed `scanSubnet` so devices whose MAC addresses are resolved after batch probing are properly re-classified into their true `DeviceType` and `Gateway Router` role instead of remaining `UNKNOWN`.
+* **Android 10+ `ip neigh` Fallback:** Added `ip neigh show` parsing alongside `/proc/net/arp` so MAC resolution works on newer Android versions where `/proc/net/arp` is restricted.
+* **NetBIOS Hostname Resolution:** Added fast `137/udp` NetBIOS Node Status queries when reverse DNS returns no hostname, plus expanded OUI prefixes (TP-Link, HP, Huawei, Sony).
+* **HTTP Probe Connection Cleanup:** Fixed variable shadowing in `fetchTitleAndBanner` so `HttpURLConnection` instances are always disconnected in `finally`.
+
+### 🧹 3. Project Cleanup
+* Removed legacy APK/AAB binaries and the standalone `RouterHub.main.kts` script from the repository root, and updated `.gitignore`.
+
+---
+
+## 📦 Download v1.4.0
+
+* **Release APK:** [`RouterHub-v1.4-release.apk`](https://github.com/sakhanamit/RouterHubAndroid/raw/master/RouterHub-v1.4-release.apk)
+* **Live Webpage:** [sakhanamit.github.io/RouterHubAndroid](https://sakhanamit.github.io/RouterHubAndroid/)
+
+---
+
 ## 🆕 What's New in v1.3.0 (Build 4)
 
 ### ⚡ 1. Google Speed Test Engine & Zero-Scroll UX
