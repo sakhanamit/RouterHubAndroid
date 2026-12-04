@@ -59,6 +59,14 @@ fun RouterWebViewScreen(
     var jsDialogMessage by remember { mutableStateOf<String?>(null) }
     var jsResultCallback by remember { mutableStateOf<JsResult?>(null) }
 
+    DisposableEffect(Unit) {
+        onDispose {
+            webViewRef?.stopLoading()
+            webViewRef?.destroy()
+            webViewRef = null
+        }
+    }
+
     BackHandler {
         if (webViewRef?.canGoBack() == true) {
             webViewRef?.goBack()
@@ -217,8 +225,8 @@ fun RouterWebViewScreen(
                             javaScriptEnabled = true
                             domStorageEnabled = true
                             databaseEnabled = true
-                            allowFileAccess = true
-                            allowContentAccess = true
+                            allowFileAccess = false
+                            allowContentAccess = false
                             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                             useWideViewPort = true
                             loadWithOverviewMode = true
@@ -271,14 +279,23 @@ fun RouterWebViewScreen(
                         }
 
                         webViewClient = object : WebViewClient() {
-                            // Proceed on self-signed HTTPS certificates typical on local routers
+                            // Proceed on self-signed HTTPS certificates ONLY for local/private router hosts
                             @SuppressLint("WebViewClientOnReceivedSslError")
                             override fun onReceivedSslError(
                                 view: WebView?,
                                 handler: SslErrorHandler?,
                                 error: SslError?
                             ) {
-                                handler?.proceed()
+                                val host = try {
+                                    error?.url?.let { Uri.parse(it).host } ?: Uri.parse(currentUrl).host
+                                } catch (_: Exception) {
+                                    null
+                                }
+                                if (isLocalOrPrivateHost(host)) {
+                                    handler?.proceed()
+                                } else {
+                                    handler?.cancel()
+                                }
                             }
 
                             // Handle HTTP Basic / Digest Authentication
@@ -350,6 +367,24 @@ fun RouterWebViewScreen(
             }
         )
     }
+}
+
+fun isLocalOrPrivateHost(host: String?): Boolean {
+    if (host.isNullOrBlank()) return false
+    val h = host.trim().lowercase(java.util.Locale.ROOT)
+    if (h == "localhost" || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home")) {
+        return true
+    }
+    val parts = h.split('.')
+    if (parts.size != 4) return false
+    val octets = parts.map { it.toIntOrNull() ?: return false }
+    if (octets.any { it !in 0..255 }) return false
+    val (a, b) = octets[0] to octets[1]
+    return a == 10 ||
+        a == 127 ||
+        (a == 192 && b == 168) ||
+        (a == 169 && b == 254) ||
+        (a == 172 && b in 16..31)
 }
 
 fun escapeJsString(str: String): String {

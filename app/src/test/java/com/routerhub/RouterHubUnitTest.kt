@@ -7,8 +7,12 @@ import com.routerhub.model.SecurityAuditReport
 import com.routerhub.model.SecurityCheckResult
 import com.routerhub.model.VulnerabilitySeverity
 import com.routerhub.network.NetworkScanner
+import com.routerhub.network.OuiVendorDatabase
+import com.routerhub.network.ProtocolDeviceInfo
+import com.routerhub.network.ProtocolDiscovery
 import com.routerhub.network.SpeedTestPhase
 import com.routerhub.network.SpeedTestResult
+import com.routerhub.ui.isLocalOrPrivateHost
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -429,6 +433,97 @@ class RouterHubUnitTest {
         assertEquals("HP Printer / Device", NetworkScanner.lookupVendor("F4:30:8B:AF:D0:8D"))
         assertEquals("Huawei / Honor", NetworkScanner.lookupVendor("BC:C7:DA:46:A7:0E"))
         assertEquals("Sony / PlayStation", NetworkScanner.lookupVendor("30:F9:ED:C4:55:4D"))
+    }
+
+    @Test
+    fun testStage2OuiExtractionAndDatabase() {
+        assertEquals("8EE178", OuiVendorDatabase.extractOui("8e:e1:78:12:34:56"))
+        assertEquals("001132", OuiVendorDatabase.extractOui("00-11-32-AA-BB-CC"))
+        assertEquals(null, OuiVendorDatabase.extractOui("12:34"))
+        assertTrue(OuiVendorDatabase.isLocallyAdministered("52:9D:DF:1B:BB:8C"))
+        assertFalse(OuiVendorDatabase.isLocallyAdministered("00:11:32:44:55:66"))
+        assertEquals("Synology NAS", OuiVendorDatabase.lookupVendor("00:11:32:44:55:66"))
+    }
+
+    @Test
+    fun testStage3UpnpSsdpAndXmlParsing() {
+        val rawSsdp = "HTTP/1.1 200 OK\r\nLOCATION: http://192.168.1.50:1400/xml/device_description.xml\r\nST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n"
+        val headers = ProtocolDiscovery.parseSsdpResponse(rawSsdp)
+        assertEquals("http://192.168.1.50:1400/xml/device_description.xml", headers["location"])
+        assertEquals("urn:schemas-upnp-org:device:MediaRenderer:1", headers["st"])
+
+        val xml = "<root><device><friendlyName>Living Room TV</friendlyName><manufacturer>LG Electronics</manufacturer><modelName>OLED55C2</modelName></device></root>"
+        val parsed = ProtocolDiscovery.parseUpnpXml(xml)
+        assertEquals("Living Room TV", parsed.deviceName)
+        assertEquals("LG Electronics", parsed.manufacturer)
+        assertEquals("OLED55C2", parsed.modelName)
+    }
+
+    @Test
+    fun testStage3MdnsQueryAndNetBiosParsing() {
+        val query = ProtocolDiscovery.buildMdnsPtrQuery("_http._tcp.local")
+        assertTrue(query.size > 12)
+        // QDCOUNT = 1
+        assertEquals(0x01.toByte(), query[5])
+
+        // Construct synthetic NetBIOS NBSTAT response (> 57 + 18 bytes)
+        val nbPacket = ByteArray(75)
+        nbPacket[56] = 1 // 1 name entry
+        val nameBytes = "WORKSTATION-PC ".toByteArray(Charsets.US_ASCII)
+        System.arraycopy(nameBytes, 0, nbPacket, 57, 15)
+        nbPacket[57 + 15] = 0x00 // Workstation suffix
+        nbPacket[57 + 16] = 0x04 // Unique (non-group) flag
+
+        val nbInfo = ProtocolDiscovery.parseNetBiosResponse(nbPacket, nbPacket.size, "192.168.1.25")
+        assertNotNull(nbInfo)
+        assertEquals("WORKSTATION-PC", nbInfo?.hostname)
+        assertTrue(nbInfo?.services?.contains("NetBIOS") == true)
+
+        val merged = ProtocolDiscovery.mergeProtocolInfo(
+            ProtocolDeviceInfo(ip = "192.168.1.25", deviceName = "Office PC", services = listOf("mDNS")),
+            nbInfo
+        )
+        assertEquals("Office PC", merged.deviceName)
+        assertEquals("WORKSTATION-PC", merged.hostname)
+        assertTrue(merged.services.contains("mDNS") && merged.services.contains("NetBIOS"))
+    }
+
+    @Test
+    fun testPrivateMacClassificationAndNoDoubleDeviceName() {
+        val type = NetworkScanner.classifyDevice(
+            vendor = "Smartphone / PC (Private MAC)",
+            isGateway = false,
+            isThisDevice = false
+        )
+        assertEquals(DeviceType.PHONE, type)
+
+        val (brand, model) = NetworkScanner.extractBrandAndModel(
+            vendor = "Smartphone / PC (Private MAC)",
+            mac = "AE:15:A2:B1:1A:91",
+            hostname = null,
+            httpTitle = null,
+            openPorts = emptyList(),
+            isGateway = false,
+            isThisDevice = false
+        )
+        assertEquals("Private MAC", brand)
+        assertFalse(model.contains("Device Device"))
+        assertEquals("Amazon Echo / FireTV", OuiVendorDatabase.lookupVendor("AC:CC:FC:63:BA:09"))
+        assertEquals("Motorola", OuiVendorDatabase.lookupVendor("C8:58:95:AD:B3:E3"))
+    }
+
+    @Test
+    fun testIsLocalOrPrivateHostForWebViewSsl() {
+        assertTrue(isLocalOrPrivateHost("192.168.1.1"))
+        assertTrue(isLocalOrPrivateHost("10.0.0.1"))
+        assertTrue(isLocalOrPrivateHost("172.16.0.1"))
+        assertTrue(isLocalOrPrivateHost("172.31.255.254"))
+        assertTrue(isLocalOrPrivateHost("localhost"))
+        assertTrue(isLocalOrPrivateHost("router.local"))
+        assertFalse(isLocalOrPrivateHost("172.32.0.1"))
+        assertFalse(isLocalOrPrivateHost("8.8.8.8"))
+        assertFalse(isLocalOrPrivateHost("google.com"))
+        assertFalse(isLocalOrPrivateHost(null))
     }
 }
 

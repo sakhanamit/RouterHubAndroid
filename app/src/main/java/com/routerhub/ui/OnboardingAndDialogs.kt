@@ -181,7 +181,7 @@ fun UpdateReleaseNotesDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.NewReleases, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
-                Text("What's New in v1.4.0", fontWeight = FontWeight.Bold)
+                Text("What's New in v1.5.0", fontWeight = FontWeight.Bold)
             }
         },
         text = {
@@ -200,7 +200,7 @@ fun UpdateReleaseNotesDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "Installed: v1.4 (Build 5)",
+                            "Installed: v1.5 (Build 6)",
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer

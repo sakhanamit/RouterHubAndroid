@@ -243,7 +243,8 @@ fun RouterHubMainScreen() {
             val results = NetworkScanner.scanSubnet(
                 subnetPrefix = currentSubnet,
                 gatewayIp = gatewayIp,
-                ownIp = ownIp
+                ownIp = ownIp,
+                context = context
             ) { scanned, total, foundDevice ->
                 scanProgress = scanned.toFloat() / total
                 scanCountText = "Scanned $scanned / $total hosts (${scannedDevices.size} active)"

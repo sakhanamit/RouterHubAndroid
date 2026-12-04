@@ -5,22 +5,22 @@
 ### *The Ultimate Modern Network Administrator & Security Companion for Android*
 
 [![Live Webpage](https://img.shields.io/badge/🌐_Website-Live_Landing_Page-6366f1?style=for-the-badge)](https://sakhanamit.github.io/RouterHubAndroid/)
-[![Download APK](https://img.shields.io/badge/📥_Download-APK_v1.4.0-10b981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sakhanamit/RouterHubAndroid/raw/master/RouterHub-v1.4-release.apk)
+[![Download APK](https://img.shields.io/badge/📥_Download-APK_v1.5.0-10b981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sakhanamit/RouterHubAndroid/raw/master/RouterHub-v1.5-release.apk)
 [![Build Status](https://img.shields.io/badge/Build-Passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/sakhanamit/RouterHubAndroid)
-[![Latest Release](https://img.shields.io/badge/Release-v1.4.0-blue?style=for-the-badge&logo=github)](https://github.com/sakhanamit/RouterHubAndroid/releases)
+[![Latest Release](https://img.shields.io/badge/Release-v1.5.0-blue?style=for-the-badge&logo=github)](https://github.com/sakhanamit/RouterHubAndroid/releases)
 [![Platform](https://img.shields.io/badge/Platform-Android_8.0+-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://www.android.com/)
 [![Language](https://img.shields.io/badge/Language-Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![License](https://img.shields.io/badge/License-MIT-orange?style=for-the-badge)](LICENSE)
 
 <br/>
 
-### 🚀 **Quick Download Links (v1.4.0)**
+### 🚀 **Quick Download Links (v1.5.0)**
 
 | Package | Direct Download Link | Description |
 | :--- | :--- | :--- |
-| 🟢 **Latest Release APK (v1.4.0)** | [**📥 Download RouterHub-v1.4-release.apk**](https://github.com/sakhanamit/RouterHubAndroid/raw/master/RouterHub-v1.4-release.apk) | Production v1.4.0 Build |
+| 🟢 **Latest Release APK (v1.5.0)** | [**📥 Download RouterHub-v1.5-release.apk**](https://github.com/sakhanamit/RouterHubAndroid/raw/master/RouterHub-v1.5-release.apk) | Production v1.5.0 Build |
 | 🌐 **Live Webpage** | [**Visit Webpage**](https://sakhanamit.github.io/RouterHubAndroid/) | Interactive Demo & Documentation |
-| 📜 **Release Notes** | [**View Release Notes**](RELEASE_NOTES.md) | Version 1.4.0 Changelog |
+| 📜 **Release Notes** | [**View Release Notes**](RELEASE_NOTES.md) | Version 1.5.0 Changelog |
 
 </div>
 
@@ -42,7 +42,19 @@ Built from the ground up with **Kotlin Coroutines**, **Jetpack Compose**, **Mate
 
 ---
 
-## 🆕 What's New in v1.4.0
+## 🆕 What's New in v1.5.0
+
+* 🛰️ **Multi-Stage Discovery Engine:**
+  * **Stage 1 (ARP Sweep):** Broadcasts ARP-triggering probes across the `/24` subnet and reads `/proc/net/arp` + `ip neigh` to map IPs to MACs.
+  * **Stage 2 (OUI Vendor Database):** Extracts OUI prefixes via `OuiVendorDatabase` to identify hardware manufacturers (including Amazon, Motorola, TP-Link, HP, Apple, Huawei, etc.).
+  * **Stage 3 (Protocol Discovery):** Queries devices via **mDNS** (`WifiManager.MulticastLock` + unicast `in-addr.arpa`), **NetBIOS** (`137/udp`), **UPnP/SSDP**, router local DNS, and TCP port fingerprinting (`62078`, `7000`, `5357`, `3389`, `5555`).
+* 🔒 **Security Hardening:** Scoped WebView SSL certificate bypass strictly to local/private router hosts, disabled WebView file/content access, added `network_security_config.xml`, and enabled R8 minification & resource shrinking for release builds.
+
+---
+
+## 📦 Previous Releases
+
+### What's New in v1.4.0
 
 * 🎨 **Fresh Modern UI Overhaul:** Introduced a new Material 3 slate & sky-blue/indigo theme, edge-to-edge layout, gradient Connected Gateway hero card, custom radial Security Score ring, and modularized Compose screens.
 * 🔍 **Accurate IP & MAC Device Identification:** Fixed `scanSubnet` post-ARP re-classification, added `ip neigh` fallback for Android 10+, added NetBIOS (`137/udp`) hostname resolution, fixed gateway randomized-MAC labeling, and expanded OUI vendor prefixes.
@@ -82,7 +94,7 @@ Built from the ground up with **Kotlin Coroutines**, **Jetpack Compose**, **Mate
 ## 📥 Direct Download & Installation Guide
 
 ### Option 1: Direct APK Download
-1. Click [**Download RouterHub-v1.4-release.apk**](https://github.com/sakhanamit/RouterHubAndroid/raw/refs/heads/master/RouterHub-v1.4-release.apk) to get the latest APK.
+1. Click [**Download RouterHub-v1.5-release.apk**](https://github.com/sakhanamit/RouterHubAndroid/raw/refs/heads/master/RouterHub-v1.5-release.apk) to get the latest APK.
 2. Transfer or open the file on your Android device (Android 8.0+ / API 26+).
 3. Enable **"Install from Unknown Sources"** if prompted by Android.
 4. Tap install and launch **RouterHub**!

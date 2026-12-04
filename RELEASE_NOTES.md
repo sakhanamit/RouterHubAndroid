@@ -1,5 +1,32 @@
 # 🚀 RouterHub Release Notes & Changelog
 
+## 🆕 What's New in v1.5.0 (Build 6)
+
+### 🛰️ 1. Multi-Stage Discovery Engine
+* **Stage 1 — Subnet ARP Broadcast Sweep:** Concurrently probes all 254 hosts on the local `/24` subnet and merges `/proc/net/arp` with `ip neigh` to map IP addresses to MAC addresses.
+* **Stage 2 — OUI Extraction & Vendor Database (`OuiVendorDatabase`):** Extracts 6-character OUI prefixes, detects locally-administered/randomized MACs, and resolves hardware manufacturers (expanded with Amazon, Motorola, TP-Link, HP, Huawei, and Sony prefixes).
+* **Stage 3 — Active Protocol Discovery (`ProtocolDiscovery`):**
+  * **mDNS / Bonjour (`224.0.0.251:5353`):** Acquires `WifiManager.MulticastLock` (`CHANGE_WIFI_MULTICAST_STATE`) and queries DNS-SD PTR/A/SRV records plus unicast `in-addr.arpa` reverse PTR.
+  * **UPnP / SSDP (`239.255.255.250:1900`):** Broadcasts `M-SEARCH` and parses UPnP device XML descriptions (`<friendlyName>`, `<manufacturer>`, `<modelName>`).
+  * **NetBIOS (`137/udp`) & TCP Fingerprinting:** Queries NetBIOS Node Status (`NBSTAT`), router local DNS (`53/udp`), and service ports (`62078` Apple Sync, `7000` AirPlay, `5357` Windows WSD, `3389` RDP, `5555` Android ADB).
+* **Classification Fixes:** Fixed Private-MAC smartphone misclassification and eliminated `"Network Device Device"` duplicate naming.
+
+### 🔒 2. Security & Stability Hardening
+* **Scoped WebView SSL Handling:** Restricted `onReceivedSslError` bypass strictly to local/private RFC-1918 and `.local`/`.lan`/`.home` hosts (`isLocalOrPrivateHost`), cancelling invalid certs on public domains.
+* **WebView Hardening & Lifecycle:** Disabled `allowFileAccess` and `allowContentAccess`, and added `DisposableEffect` cleanup to destroy WebView instances on exit.
+* **Network Security Config:** Added `network_security_config.xml` enforcing HTTPS on external domains while permitting local router HTTP access.
+* **R8 Release Optimization:** Enabled `isMinifyEnabled = true` and `isShrinkResources = true` with `proguard-rules.pro`.
+* **Thread-Safe Scan Callbacks:** Marshaled `NetworkScanner` progress callbacks onto `Dispatchers.Main`.
+
+---
+
+## 📦 Download v1.5.0
+
+* **Release APK:** [`RouterHub-v1.5-release.apk`](https://github.com/sakhanamit/RouterHubAndroid/raw/master/RouterHub-v1.5-release.apk)
+* **Live Webpage:** [sakhanamit.github.io/RouterHubAndroid](https://sakhanamit.github.io/RouterHubAndroid/)
+
+---
+
 ## 🆕 What's New in v1.4.0 (Build 5)
 
 ### 🎨 1. Fresh Modern UI Overhaul & Modular Architecture

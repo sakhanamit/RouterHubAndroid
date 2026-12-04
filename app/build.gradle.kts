@@ -29,9 +29,9 @@ android {
         // Target Android OS version tested and optimized against (API 34: Android 14)
         targetSdk = 34
         // Internal version number used for update management
-        versionCode = 5
+        versionCode = 6
         // User-facing version string
-        versionName = "1.4"
+        versionName = "1.5"
     }
 
     signingConfigs {
@@ -49,8 +49,9 @@ android {
         release {
             // Apply release signing config to sign production APKs/AABs
             signingConfig = signingConfigs.getByName("release")
-            // Code shrinking, obfuscation, and optimization with R8 (currently disabled)
-            isMinifyEnabled = false
+            // Code shrinking, obfuscation, and optimization with R8
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

@@ -25,7 +25,7 @@ import java.util.regex.Pattern
 object NetworkScanner {
 
     private val PORTS_TO_CHECK = intArrayOf(
-        80, 443, 8080, 8443, 22, 23, 445, 139, 8008, 8009, 9100, 631, 554, 5000
+        80, 443, 8080, 8443, 22, 23, 445, 139, 5357, 3389, 8008, 8009, 7000, 62078, 5555, 9100, 631, 554, 5000
     )
 
     fun getServiceName(port: Int): String = when (port) {
@@ -37,8 +37,13 @@ object NetworkScanner {
         23 -> "Telnet"
         445 -> "SMB"
         139 -> "NetBIOS"
+        5357 -> "Windows WSD"
+        3389 -> "RDP"
         8008 -> "Google Cast"
         8009 -> "Cast SSL"
+        7000 -> "AirPlay"
+        62078 -> "Apple Sync"
+        5555 -> "Android ADB"
         9100 -> "Raw Print"
         631 -> "IPP Print"
         554 -> "RTSP Camera"
@@ -178,172 +183,7 @@ object NetworkScanner {
     }
 
     fun lookupVendor(mac: String?, isGateway: Boolean = false): String {
-        if (mac.isNullOrBlank()) return "Unknown"
-        val cleanMac = mac.replace(":", "").replace("-", "").uppercase(Locale.ROOT)
-        if (cleanMac.length < 6) return "Unknown"
-
-        val firstByte = cleanMac.substring(0, 2).toIntOrNull(16) ?: 0
-        val isRandomized = (firstByte and 0x02) != 0
-
-        val prefix6 = cleanMac.substring(0, 6)
-
-        val knownVendor = when (prefix6) {
-            // TP-Link
-            "8EE178", "00F361", "90DE80", "50D4F7", "C006C3", "E848B8", "B04E26", "AC84C6",
-            "D807B6", "14EBB6", "30B5C2", "001D0F", "002127", "0023CD", "002586", "002719",
-            "10FEED", "18A6F7", "1C3BF3", "3C46D8", "54E6FC", "60E327", "645601", "704F57",
-            "74DA38", "7844FD", "8416F9", "98DE8A", "A0F3C1", "C46E1F", "CC3429", "E4D332",
-            "EC086B", "F4F26D", "B4B024", "5CE91E", "28285D", "6C5AB0", "AC15A2" -> "TP-Link"
-
-            // OnePlus, Oppo, Realme
-            "948701", "98ED85", "9CFCE8", "A4EB34", "AC3E6B", "C4AD34", "CC785C", "DC85DE",
-            "E4B805", "F83880", "F86B12", "0C41E9", "20C9D0", "2C598A", "482CBD", "4C79BA",
-            "608334", "6CD146", "70DF2F", "745A00", "74667F", "788CF8", "84C7EA", "8C7B9D",
-            "B83765", "BCA58B" -> "OnePlus / Oppo / Realme"
-
-            // Vivo / iQOO
-            "00755C", "040E3C", "20AB37", "3438B7", "38563D", "543A7C", "64136C", "78923C",
-            "88797E", "904CE5", "C444CD", "D86375", "E45A2E", "E8E8B7", "F4CB52" -> "Vivo / iQOO"
-
-            // Xiaomi, Redmi, Poco
-            "009EC8", "04CF8C", "0C1DAF", "14F65A", "185936", "2082C0", "286C07", "34800D",
-            "50642B", "7811DC", "18C04E", "24E6BA", "2C18AE", "38A4ED", "48875A", "584498",
-            "64CC22", "687258", "7451BA", "84F3EB", "88C397", "8CBEBE", "A47733", "B0E235",
-            "BCF2AF", "C02AC4", "D4619D", "DC6DCD", "E4AAEC", "F01898", "F4F5DB" -> "Xiaomi / Redmi"
-
-            // Samsung
-            "0007AB", "001247", "001599", "001632", "0018AF", "002454", "002637", "34145F",
-            "5001D9", "5492BE", "60AF6D", "8425DB", "88329B", "90187C", "946372", "980D2E",
-            "A0821F", "AC5F3E", "B479A7", "C0B658", "CC07AB", "D0176A", "DC7144", "E47C01",
-            "F47B5E" -> "Samsung"
-
-            // Apple
-            "000393", "000502", "0017F2", "0019E3", "001B63", "001CB3", "001D4F", "F0766F",
-            "F099BF", "F40F24", "F41BA1", "F431C3", "F434F0", "F437B7", "1040F3", "109ADD",
-            "1499E2", "183451", "1C5CF2", "20EE28", "280B5C", "34AB37", "38F9D3", "406C8F",
-            "48D705", "50BC96", "54E43A", "600308", "647033", "70DEE2", "787B8A", "80B03D",
-            "8866A5", "9027E4", "98B8E3", "A03BFB", "A4C361", "ACBC32", "B418D1", "BC5436",
-            "C0847D", "C869CD", "D023DB", "DC2B61", "E06678", "E8802E", "F02765" -> "Apple"
-
-            // Huawei / Honor
-            "001861", "001E10", "002568", "18B430", "34CE00", "44650D", "50F5DA", "546009",
-            "702C1F", "A4C494", "C8377B", "D07AEC", "E0191D", "E468A3", "F4C479", "786A89",
-            "80B686", "885395", "9C28BF", "A08CF8", "B43052", "BCC7DA" -> "Huawei / Honor"
-
-            // Espressif (IoT Smart Home / Plugs / Bulbs)
-            "240AC4", "30AEA4", "A4CF12", "B4E62D", "BCDDC2", "D8A01D", "DC4F22", "E868E7",
-            "246F28", "24B2DE", "308398", "3C71BF", "40F520", "4827E2", "4C7525", "5443B2",
-            "5C497D", "68C63A", "70039F", "7C87CE", "840D8E", "84CC88", "943CC6", "94B97E",
-            "94E686", "A0764E", "A47B9D", "B0A732", "C4DD57", "CC50E3", "D4D4DA", "E09806",
-            "EC6260", "EC94CB" -> "Espressif (Smart Home/IoT)"
-
-            // Tuya Smart (Smart Plugs, Relays, Bulbs)
-            "10D561", "1869D8", "383262", "708976", "7CF666", "84E342", "A09208", "C03E48",
-            "D4A651", "68572D" -> "Tuya (Smart IoT)"
-
-            // Google / Nest
-            "3C5AB4", "94103E", "D86C63", "3C8D20", "001A11", "48D6D5", "641666",
-            "E4F042", "F88FCA" -> "Google / Nest"
-
-            // Amazon Echo / Fire TV
-            "FCA183", "747548", "6837E9", "50DCE7", "40B4CD", "00FC8B", "38F73D",
-            "68545A", "8871E5", "AC63BE", "CC40D0" -> "Amazon Echo / FireTV"
-
-            // Sony / PlayStation
-            "30F9ED", "00041F", "0013A9", "0015C1", "0019C5", "001DBA", "0024BE", "080046",
-            "709E29", "7C1E52", "AC9B0A", "F8461C" -> "Sony / PlayStation"
-
-            // Microsoft / Xbox
-            "00059A", "0012F0", "00155D", "001DD8", "7085C2", "DCB4C4", "281878", "485073",
-            "5882A8", "985FD3", "C83F26" -> "Microsoft / Xbox"
-
-            // LG TV
-            "001F6B", "0026E2", "10F1F2", "203DB0", "344DFA", "40B034", "58A2B5", "64995D",
-            "70288B", "88366C", "98D6F7", "A823FE", "B4E62A", "CC2D8C", "E85B5B" -> "LG Smart TV"
-
-            // HP / Printers
-            "0001E6", "000400", "000802", "000BDB", "000E7F", "001083", "00110A", "001279",
-            "001438", "001708", "0018FE", "001A4B", "001CC4", "001E0B", "00215A", "002264",
-            "00237D", "002481", "0025B3", "10604B", "1458D0", "18A958", "3C4A92", "705A0F",
-            "9C8E99", "A45D36", "F4308B" -> "HP Printer / Device"
-
-            // Dell
-            "00065B", "000874", "001143", "00123F", "001372", "001422", "0015C5", "0016F0",
-            "00188B", "0019B9", "001A6B", "001C23", "001D09", "001E4F", "002170", "002219",
-            "0023AE", "0024E8", "002564", "14FE72", "180373", "1866DA", "24B6FD", "3417EB",
-            "44A842", "5CF9DD", "74867A", "847BEB", "989096", "B8AC6F", "BC305B", "D4BE09",
-            "E454E8", "F01FAF", "F8BC12" -> "Dell PC / Laptop"
-
-            // Lenovo
-            "0012FE", "0021CC", "002618", "081196", "28D244", "305A3A", "482C6A", "54EE75",
-            "60D9A0", "70723C", "80000B", "902B34", "A41194", "B888E3", "C85B76", "E09467",
-            "EC8EB5" -> "Lenovo PC / Laptop"
-
-            // Intel
-            "0013E8", "0024D7", "BCDE77", "40167E", "4851B7", "680571", "8086F2", "A0C589",
-            "A434D9", "B49691", "E4029B", "EC63D7" -> "Intel PC / Laptop"
-
-            // Netgear
-            "0014D1", "00226B", "0026F2", "204E7F", "2C3033", "E0469A", "C40415", "000FB5",
-            "04A151", "100C6B", "288088", "4494FC", "6C3B6B", "841B5E", "9C3DCF", "A00460",
-            "B03956", "C0FFD4", "E4F4C6" -> "Netgear"
-
-            // D-Link
-            "002688", "001E58", "E0D55E", "B0C554", "7062B8", "00055D", "000D88", "001195",
-            "001346", "0015E9", "00179A", "00195B", "001B11", "001CF0", "0022B0", "14D64D",
-            "1C7EE5", "28107B", "340804", "78542E", "9094E4", "A0AB1B", "B8A386", "C0A0BB",
-            "CCB255" -> "D-Link"
-
-            // ASUS
-            "000C43", "04D4C4", "107B44", "14DDA9", "2C4D54", "38D547", "0015F2", "0018F3",
-            "001A92", "001BFC", "001D60", "001E8C", "002215", "002354", "00248C", "08606E",
-            "086266", "10BF48", "1831BF", "20CF30", "3085A9", "50465D", "54A050", "60A44C",
-            "704D7B", "74D02B", "88D7F6", "90E6BA", "AC220B", "BC107B", "D850E6", "E03F49" -> "ASUS"
-
-            // Tenda & Mercusys
-            "00B00C", "0495E6", "502B73", "C83A35", "E865D4" -> "Tenda Router"
-            "3460F9", "7405A5", "D46E0E" -> "Mercusys Router"
-
-            // Cisco & Linksys
-            "000142", "000143", "0001C7", "0001C9", "000164", "000216", "000217", "00024A",
-            "00024B", "0002FD", "0003FD", "00044D", "00049F", "000531", "000573", "00059A",
-            "000628", "000652", "00070E", "000750", "00077D", "000784", "000785", "0007B3" -> "Cisco"
-            "00045A", "000625", "000C41", "000E08", "000E35", "000F66", "001150", "001217",
-            "001310", "0014BF", "0016B6", "001839", "0018F8", "001A70", "001C10", "001D7E" -> "Linksys"
-
-            // Ubiquiti UniFi
-            "00156D", "002722", "0418D6", "18E829", "24A43C", "44D9E7", "60E32B", "68D79A",
-            "70A741", "7483C2", "788A20", "802AA8", "94F7AD", "AC8BA9", "B4FBE4", "DC9FDB" -> "Ubiquiti UniFi"
-
-            // MikroTik
-            "000C42", "2C56DC", "488F5A", "4C5E0C", "64D154", "744D28", "B869F4", "D4CA6D", "E48D8C" -> "MikroTik"
-
-            // Printers (Canon, Brother, Epson)
-            "000085", "001E8F", "180C1A", "70820E", "84BA3B", "A4EE57", "B40C25", "D8492F" -> "Canon Printer"
-            "008077", "001BA9", "30055C", "40B076", "80691A" -> "Brother Printer"
-            "000048", "0021B7", "0026AB", "28C68E", "44D244", "64EB8C", "AC1702", "B46BF9" -> "Epson Printer"
-
-            // Smart Audio, Lighting, Storage
-            "000E58", "08FBAE", "48A6B8", "5C026E", "5C648E", "7828CA", "949F3E", "B8E937" -> "Sonos Audio"
-            "001788", "ECB5FA" -> "Philips Hue"
-            "001132" -> "Synology NAS"
-            "00089B", "245EBE" -> "QNAP NAS"
-
-            // Raspberry Pi
-            "B827EB", "DCA632", "E45F01", "28CDC1", "D83ADD" -> "Raspberry Pi"
-
-            // Roku
-            "000D4B", "20F543", "84EA99", "B0A737", "DC3A5E" -> "Roku Streaming Device"
-
-            else -> null
-        }
-
-        return when {
-            knownVendor != null -> knownVendor
-            isGateway -> "Gateway Router"
-            isRandomized -> "Smartphone / PC (Private MAC)"
-            else -> "Network Client"
-        }
+        return OuiVendorDatabase.lookupVendor(mac, isGateway)
     }
 
     /**
@@ -392,6 +232,7 @@ object NetworkScanner {
             cleanVendor.contains("Realme", true) -> "Realme"
             cleanVendor.contains("Vivo", true) || cleanVendor.contains("iQOO", true) -> "Vivo"
             cleanVendor.contains("Huawei", true) || cleanVendor.contains("Honor", true) -> "Huawei"
+            cleanVendor.contains("Motorola", true) -> "Motorola"
             cleanVendor.contains("Google", true) || cleanVendor.contains("Nest", true) -> "Google"
             cleanVendor.contains("Amazon", true) -> "Amazon"
             cleanVendor.contains("Sony", true) || cleanVendor.contains("PlayStation", true) -> "Sony"
@@ -417,6 +258,9 @@ object NetworkScanner {
 
         if (detectedBrand == null) {
             detectedBrand = when {
+                openPorts.contains(62078) || openPorts.contains(7000) -> "Apple"
+                openPorts.contains(5357) || openPorts.contains(3389) -> "Windows PC"
+                openPorts.contains(5555) -> "Android"
                 lowerTitle.contains("tp-link") || lowerHost.contains("tplink") -> "TP-Link"
                 lowerTitle.contains("asus") || lowerHost.contains("asus") -> "ASUS"
                 lowerTitle.contains("netgear") || lowerHost.contains("netgear") -> "Netgear"
@@ -427,8 +271,10 @@ object NetworkScanner {
                 lowerHost.contains("iphone") || lowerHost.contains("ipad") || lowerHost.contains("macbook") || lowerHost.contains("apple") -> "Apple"
                 lowerHost.contains("galaxy") || lowerHost.contains("samsung") -> "Samsung"
                 lowerHost.contains("pixel") -> "Google"
+                lowerHost.contains("desktop") || lowerHost.contains("laptop") -> "Windows PC"
                 isGateway -> "Gateway Router"
-                else -> if (cleanVendor != "Unknown" && !cleanVendor.contains("Private MAC")) cleanVendor else "Network Device"
+                cleanVendor.contains("Private MAC") -> "Private MAC"
+                else -> if (cleanVendor != "Unknown") cleanVendor else "Network Client"
             }
         }
 
@@ -475,6 +321,9 @@ object NetworkScanner {
                 detectedBrand == "Roku" -> "Roku Streaming Device"
                 detectedBrand == "Apple" -> "Apple Device"
                 detectedBrand == "Samsung" -> "Samsung Device"
+                detectedBrand == "Motorola" -> "Motorola Phone"
+                detectedBrand == "Private MAC" -> "Wi-Fi Device (Private MAC)"
+                detectedBrand == "Network Client" || detectedBrand == "Network Device" -> "Network Client"
                 openPorts.contains(80) || openPorts.contains(443) || openPorts.contains(8080) -> "$detectedBrand Web Console"
                 else -> "$detectedBrand Device"
             }
@@ -483,11 +332,38 @@ object NetworkScanner {
         return Pair(detectedBrand, detectedModel)
     }
 
+    /**
+     * Stage 1: Broadcasts lightweight ARP-triggering probes across all 254 hosts on the subnet
+     * and reads the resulting kernel ARP/neighbor cache to map IP -> MAC addresses.
+     */
+    suspend fun broadcastArpSweep(subnetPrefix: String): Map<String, String> = withContext(Dispatchers.IO) {
+        val probeJobs = (1..254).map { hostNum ->
+            async {
+                val ip = "$subnetPrefix.$hostNum"
+                try {
+                    java.net.DatagramSocket().use { udp ->
+                        val payload = byteArrayOf(0x00)
+                        val addr = InetAddress.getByName(ip)
+                        udp.send(java.net.DatagramPacket(payload, payload.size, addr, 9))
+                        udp.send(java.net.DatagramPacket(payload, payload.size, addr, 5353))
+                    }
+                } catch (_: Exception) {}
+                try {
+                    InetAddress.getByName(ip).isReachable(160)
+                } catch (_: Exception) {}
+            }
+        }
+        probeJobs.awaitAll()
+        kotlinx.coroutines.delay(150)
+        readArpTable()
+    }
+
     suspend fun scanHost(
         ip: String,
         gatewayIp: String?,
         ownIp: String?,
-        cachedMacs: Map<String, String>
+        cachedMacs: Map<String, String>,
+        protocolInfo: ProtocolDeviceInfo? = null
     ): NetworkDevice? = withContext(Dispatchers.IO) {
         val isGateway = (ip == gatewayIp)
         val isThisDevice = (ip == ownIp)
@@ -555,14 +431,19 @@ object NetworkScanner {
             }
         }
 
-        // 4. Resolve Canonical Hostname (DNS reverse lookup + NetBIOS 137/udp fallback)
-        val dnsHost = try {
-            val resolved = InetAddress.getByName(ip).canonicalHostName
-            if (resolved != ip && resolved.isNotBlank()) resolved else null
-        } catch (_: Exception) {
-            null
-        }
-        val hostname = dnsHost ?: queryNetBiosName(ip)
+        // 4. Stage 3 Protocol Querying: NetBIOS (137/udp), Unicast mDNS PTR (5353/udp), Router DNS PTR (53/udp), & Java DNS
+        val netBiosInfo = ProtocolDiscovery.queryNetBiosInfo(ip)
+        val mergedProto = ProtocolDiscovery.mergeProtocolInfo(protocolInfo, netBiosInfo)
+        val ptrHost = mergedProto.hostname
+            ?: ProtocolDiscovery.queryReversePtr(ip, ip, 5353)
+            ?: (if (!gatewayIp.isNullOrBlank()) ProtocolDiscovery.queryReversePtr(ip, gatewayIp, 53) else null)
+            ?: try {
+                val resolved = InetAddress.getByName(ip).canonicalHostName
+                if (resolved != ip && resolved.isNotBlank()) resolved else null
+            } catch (_: Exception) {
+                null
+            }
+        val hostname = ptrHost
 
         // 5. Check HTTP HTML Title and Server Headers (Great for Routers, Printers, Cameras)
         val httpTitle = if (openPorts.contains(80) || openPorts.contains(443) || openPorts.contains(8080)) {
@@ -570,23 +451,27 @@ object NetworkScanner {
             fetchTitleAndBanner(ip, port)
         } else null
 
-        // 6. Vendor & Device Classification
-        val vendor = lookupVendor(mac, isGateway)
+        // 6. Stage 2 OUI Vendor Lookup & Stage 3 Classification
+        val vendor = OuiVendorDatabase.lookupVendor(mac, isGateway).let { v ->
+            if (v == "Network Client" && !mergedProto.manufacturer.isNullOrBlank()) mergedProto.manufacturer else v
+        }
+        val effectiveTitle = httpTitle ?: mergedProto.deviceName ?: mergedProto.modelName
         val deviceType = classifyDevice(
             isGateway = isGateway,
             isThisDevice = isThisDevice,
             openPorts = openPorts,
             vendor = vendor,
-            httpTitle = httpTitle,
+            httpTitle = effectiveTitle,
             hostname = hostname
         )
 
-        val services = openPorts.map { getServiceName(it) }
+        val portServices = openPorts.map { getServiceName(it) }
+        val services = (portServices + mergedProto.services).distinct()
         val (brand, model) = extractBrandAndModel(
             vendor = vendor,
             mac = mac,
             hostname = hostname,
-            httpTitle = httpTitle,
+            httpTitle = effectiveTitle,
             openPorts = openPorts,
             isGateway = isGateway,
             isThisDevice = isThisDevice
@@ -598,14 +483,14 @@ object NetworkScanner {
             hostname = hostname,
             vendor = vendor,
             brand = brand,
-            model = model,
+            model = mergedProto.modelName ?: model,
             deviceType = deviceType,
             isGateway = isGateway,
             isThisDevice = isThisDevice,
             openPorts = openPorts,
             services = services,
             pingMs = minLatency,
-            httpTitle = httpTitle
+            httpTitle = effectiveTitle
         )
     }
 
@@ -651,38 +536,6 @@ object NetworkScanner {
             }
             process.destroy()
             foundMac
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun queryNetBiosName(ip: String, timeoutMs: Int = 150): String? {
-        return try {
-            java.net.DatagramSocket().use { socket ->
-                socket.soTimeout = timeoutMs
-                val query = byteArrayOf(
-                    0x13, 0x37, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                    0x20, 0x43, 0x4b, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41,
-                    0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41,
-                    0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x00,
-                    0x00, 0x21, 0x00, 0x01
-                )
-                val address = InetAddress.getByName(ip)
-                socket.send(java.net.DatagramPacket(query, query.size, address, 137))
-                val buf = ByteArray(512)
-                val response = java.net.DatagramPacket(buf, buf.size)
-                socket.receive(response)
-                if (response.length > 57) {
-                    val numNames = buf[56].toInt() and 0xFF
-                    if (numNames > 0 && response.length >= 57 + 18) {
-                        val rawName = String(buf, 57, 15, Charsets.US_ASCII).trim()
-                        if (rawName.isNotBlank() && rawName != "__MSBROWSE__") {
-                            return rawName
-                        }
-                    }
-                }
-                null
-            }
         } catch (_: Exception) {
             null
         }
@@ -771,15 +624,16 @@ object NetworkScanner {
         if (openPorts.contains(8008) || openPorts.contains(8009) || lowerHost.contains("chromecast") || lowerHost.contains("tv") || lowerHost.contains("roku") || vendor.contains("TV") || vendor.contains("Sonos")) {
             return DeviceType.TV
         }
-        if (openPorts.contains(445) || openPorts.contains(139) || lowerHost.contains("desktop") || lowerHost.contains("laptop") || lowerHost.contains("pc") || vendor.contains("PC") || vendor.contains("Dell") || vendor.contains("Lenovo") || vendor.contains("Intel")) {
+        if (openPorts.contains(445) || openPorts.contains(139) || openPorts.contains(5357) || openPorts.contains(3389) || lowerHost.contains("desktop") || lowerHost.contains("laptop") || (!vendor.contains("Private MAC") && (vendor.contains("PC") || vendor.contains("Dell") || vendor.contains("Lenovo") || vendor.contains("Intel")))) {
             return DeviceType.COMPUTER
         }
-        if (vendor.contains("Espressif") || vendor.contains("Tuya") || vendor.contains("Smart") || vendor.contains("Philips") || lowerHost.contains("esp") || lowerHost.contains("iot")) {
+        if (vendor.contains("Espressif") || vendor.contains("Tuya") || vendor.contains("Smart Home") || vendor.contains("Smart IoT") || vendor.contains("Philips") || vendor.contains("Amazon") || lowerHost.contains("esp") || lowerHost.contains("iot")) {
             return DeviceType.IOT
         }
-        if (vendor.contains("Apple") || vendor.contains("Samsung") || vendor.contains("Huawei") || vendor.contains("Xiaomi") ||
+        if (openPorts.contains(62078) || openPorts.contains(5555) || openPorts.contains(7000) || vendor.contains("Apple") || vendor.contains("Samsung") || vendor.contains("Huawei") || vendor.contains("Xiaomi") ||
             vendor.contains("OnePlus") || vendor.contains("Oppo") || vendor.contains("Realme") || vendor.contains("Vivo") ||
-            vendor.contains("Honor") || vendor.contains("Private MAC") || lowerHost.contains("phone") || lowerHost.contains("galaxy") || lowerHost.contains("iphone")
+            vendor.contains("Honor") || vendor.contains("Motorola") || vendor.contains("Private MAC") ||
+            lowerHost.contains("phone") || lowerHost.contains("galaxy") || lowerHost.contains("iphone")
         ) {
             return DeviceType.PHONE
         }
@@ -790,72 +644,106 @@ object NetworkScanner {
         return DeviceType.UNKNOWN
     }
 
+    /**
+     * Multi-Stage Discovery Engine:
+     *   Stage 1: Broadcast ARP-triggering probes across the subnet to map IP -> MAC.
+     *   Stage 2: Extract OUI from MAC and query OuiVendorDatabase for manufacturer.
+     *   Stage 3: Query discovered devices via mDNS, NetBIOS, UPnP, and port/HTTP probes.
+     */
     suspend fun scanSubnet(
         subnetPrefix: String,
         gatewayIp: String?,
         ownIp: String?,
+        context: Context? = null,
         onProgress: (scanned: Int, total: Int, foundDevice: NetworkDevice?) -> Unit
     ): List<NetworkDevice> = withContext(Dispatchers.IO) {
         val totalHosts = 254
         var scannedCount = 0
         val discovered = mutableListOf<NetworkDevice>()
 
-        // 1. Snapshot initial ARP cache
-        val initialArp = readArpTable()
+        val multicastLock = try {
+            val wm = context?.applicationContext?.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+            wm?.createMulticastLock("RouterHubMulticast")?.apply {
+                setReferenceCounted(true)
+                acquire()
+            }
+        } catch (_: Exception) {
+            null
+        }
 
-        // 2. Scan in concurrent batches of 40
-        (1..totalHosts).chunked(40).forEach { batch ->
-            val jobs = batch.map { hostNum ->
-                async {
-                    val ip = "$subnetPrefix.$hostNum"
-                    val device = scanHost(ip, gatewayIp, ownIp, initialArp)
-                    Pair(ip, device)
+        try {
+            // Stage 1 (+ parallel Stage 3 multicast discovery for UPnP & mDNS with MulticastLock held)
+            val upnpJob = async { ProtocolDiscovery.discoverUpnpDevices() }
+            val mdnsJob = async { ProtocolDiscovery.discoverMdnsDevices() }
+            val arpMap = broadcastArpSweep(subnetPrefix).toMutableMap()
+            val upnpMap = upnpJob.await()
+            val mdnsMap = mdnsJob.await()
+
+            val protocolMap = mutableMapOf<String, ProtocolDeviceInfo>()
+            (upnpMap.keys + mdnsMap.keys).distinct().forEach { ip ->
+                protocolMap[ip] = ProtocolDiscovery.mergeProtocolInfo(upnpMap[ip], mdnsMap[ip])
+            }
+
+            // Stage 2 & 3: Scan hosts in concurrent batches, resolving OUI vendor + NetBIOS/PTR/ports/HTTP
+            (1..totalHosts).chunked(40).forEach { batch ->
+                val jobs = batch.map { hostNum ->
+                    async {
+                        val ip = "$subnetPrefix.$hostNum"
+                        val device = scanHost(ip, gatewayIp, ownIp, arpMap, protocolMap[ip])
+                        Pair(ip, device)
+                    }
+                }
+                val results = jobs.awaitAll()
+                val updatedArp = readArpTable()
+
+                for ((ip, device) in results) {
+                    scannedCount++
+                    val arpMac = updatedArp[ip]
+                    val finalDevice = if (device != null) {
+                        val resolvedMac = device.mac ?: arpMac
+                        val resolvedVendor = if (resolvedMac != null) OuiVendorDatabase.lookupVendor(resolvedMac, device.isGateway) else (device.vendor ?: "Unknown")
+                        val resolvedType = classifyDevice(
+                            isGateway = device.isGateway,
+                            isThisDevice = device.isThisDevice,
+                            openPorts = device.openPorts,
+                            vendor = resolvedVendor,
+                            httpTitle = device.httpTitle,
+                            hostname = device.hostname
+                        )
+                        val (brand, model) = extractBrandAndModel(
+                            vendor = resolvedVendor,
+                            mac = resolvedMac,
+                            hostname = device.hostname,
+                            httpTitle = device.httpTitle,
+                            openPorts = device.openPorts,
+                            isGateway = device.isGateway,
+                            isThisDevice = device.isThisDevice
+                        )
+                        device.copy(
+                            mac = resolvedMac,
+                            vendor = resolvedVendor,
+                            deviceType = resolvedType,
+                            brand = brand,
+                            model = device.model ?: model
+                        )
+                    } else if (arpMac != null || protocolMap.containsKey(ip)) {
+                        scanHost(ip, gatewayIp, ownIp, updatedArp, protocolMap[ip])
+                    } else null
+
+                    if (finalDevice != null) {
+                        discovered.add(finalDevice)
+                    }
+                    withContext(Dispatchers.Main) {
+                        onProgress(scannedCount, totalHosts, finalDevice)
+                    }
                 }
             }
-            val results = jobs.awaitAll()
-            // After pinging, re-read ARP table for newly recorded hardware entries
-            val updatedArp = readArpTable()
-
-            for ((ip, device) in results) {
-                scannedCount++
-                val arpMac = updatedArp[ip]
-                val finalDevice = if (device != null) {
-                    val resolvedMac = device.mac ?: arpMac
-                    val resolvedVendor = if (resolvedMac != null) lookupVendor(resolvedMac, device.isGateway) else (device.vendor ?: "Unknown")
-                    val resolvedType = classifyDevice(
-                        isGateway = device.isGateway,
-                        isThisDevice = device.isThisDevice,
-                        openPorts = device.openPorts,
-                        vendor = resolvedVendor,
-                        httpTitle = device.httpTitle,
-                        hostname = device.hostname
-                    )
-                    val (brand, model) = extractBrandAndModel(
-                        vendor = resolvedVendor,
-                        mac = resolvedMac,
-                        hostname = device.hostname,
-                        httpTitle = device.httpTitle,
-                        openPorts = device.openPorts,
-                        isGateway = device.isGateway,
-                        isThisDevice = device.isThisDevice
-                    )
-                    device.copy(
-                        mac = resolvedMac,
-                        vendor = resolvedVendor,
-                        deviceType = resolvedType,
-                        brand = brand,
-                        model = model
-                    )
-                } else if (arpMac != null) {
-                    // Host answered ARP during the batch's probe even if ICMP/80/443 were closed
-                    scanHost(ip, gatewayIp, ownIp, updatedArp)
-                } else null
-
-                if (finalDevice != null) {
-                    discovered.add(finalDevice)
+        } finally {
+            try {
+                if (multicastLock != null && multicastLock.isHeld) {
+                    multicastLock.release()
                 }
-                onProgress(scannedCount, totalHosts, finalDevice)
-            }
+            } catch (_: Exception) {}
         }
 
         // Sort: Gateway first, then This Device, then routers, then by IP
@@ -881,7 +769,7 @@ object NetworkScanner {
         val seenIps = mutableSetOf<String>()
         val initialArp = readArpTable()
 
-        fun checkAndAddRouter(device: NetworkDevice) {
+        suspend fun checkAndAddRouter(device: NetworkDevice) {
             val isRouter = device.isGateway ||
                     device.deviceType == DeviceType.ROUTER ||
                     device.openPorts.contains(80) ||
@@ -912,7 +800,9 @@ object NetworkScanner {
 
             if (isRouter && seenIps.add(device.ip)) {
                 discoveredList.add(device)
-                onRouterDiscovered(device)
+                withContext(Dispatchers.Main) {
+                    onRouterDiscovered(device)
+                }
             }
         }
 
